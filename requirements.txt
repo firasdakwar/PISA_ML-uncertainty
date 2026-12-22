@@ -4,6 +4,13 @@ pandas==1.2.0
 scikit-learn==1.1.1
 interpret-core==0.2.7
 interpret==0.2.7
-realkd==0.2.1
-rulefit==0.3.1
 seaborn==0.12.1
+# Imported by modules/rules.py but previously unlisted.
+multiprocess==0.70.19
+# Notebooks only. matplotlib-inline must stay <0.2: newer releases call the
+# private RcParams._get, which only exists from matplotlib 3.8.
+ipykernel==6.31.0
+matplotlib-inline==0.1.6
+# Removed: realkd==0.2.1 and rulefit==0.3.1 are never imported (RuleFit is
+# vendored in modules/rulefit.py; the realkd import is commented out), and
+# realkd pulls in sortednp, which has no Windows wheel and needs MSVC to build.
