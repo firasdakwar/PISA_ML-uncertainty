@@ -7,6 +7,7 @@ from sklearn.metrics import log_loss
 from sklearn.utils import check_X_y, check_array
 from multiprocess import Pool
 from copy import deepcopy
+import os
 def rulefitMutitasking(model, x_train, y_train, x_test, y_test, feature_names):
     """Only for multi-tasking
     """
@@ -42,7 +43,6 @@ class RuleFitWrapperCV:
         """
         X, y should be dataframe. Apply 2 methods ranking here.
         """
-        pool = Pool()
         i = 0
         kf = KFold(self.n_splits, shuffle=True, random_state=self.random_state)
         x, y = check_X_y(x, y)
@@ -50,36 +50,42 @@ class RuleFitWrapperCV:
             self.model = RuleFit(tree_generator= deepcopy(self.tree_generator), rfmode='classify', model_type='rl', Cs=[self.Cs], random_state=self.random_state, exp_rand_tree_size=self.exp_rand_tree_size)
             self.model.fit(x, y, feature_names=self.feature_names)
             return self
-        # StrtifiedKFold can not splitted multi-dimensions in y. Not useful in this part. We try KFold cv.
-        # In this probabilistic classifier, it is dangerous to have small number of data size. For example, if one observation is not found in training samples, it will raise errors.
-        for train_index, test_index in kf.split(x):
-            x_train, x_test = x[train_index], x[test_index]
-            y_train, y_test = y[train_index], y[test_index]
-            rulefits = [RuleFit(tree_generator= deepcopy(self.tree_generator), rfmode='classify', model_type='rl', Cs=[C], random_state=self.random_state, exp_rand_tree_size=self.exp_rand_tree_size) for C in self.Cs]  
-            x_train_list = [x_train for _ in range(len(self.Cs))]
-            y_train_list = [y_train for _ in range(len(self.Cs))]
-            x_test_list  = [x_test for _ in range(len(self.Cs))]
-            y_test_list  = [y_test for _ in range(len(self.Cs))]
-            feature_names_list  = [self.feature_names for _ in range(len(self.Cs))]
+        # Only len(Cs) tasks are ever submitted, so a larger pool just duplicates
+        # interpreters (~130 MB each under 'spawn'). 'with' guarantees the workers
+        # are reaped before the next fit's pool starts, including on exceptions;
+        # fit() is called once per chain link per CV fold, so leaks accumulate fast.
+        n_workers = min(len(self.Cs), os.cpu_count() or 1)
+        with Pool(processes=n_workers) as pool:
+            # StrtifiedKFold can not splitted multi-dimensions in y. Not useful in this part. We try KFold cv.
+            # In this probabilistic classifier, it is dangerous to have small number of data size. For example, if one observation is not found in training samples, it will raise errors.
+            for train_index, test_index in kf.split(x):
+                x_train, x_test = x[train_index], x[test_index]
+                y_train, y_test = y[train_index], y[test_index]
+                rulefits = [RuleFit(tree_generator= deepcopy(self.tree_generator), rfmode='classify', model_type='rl', Cs=[C], random_state=self.random_state, exp_rand_tree_size=self.exp_rand_tree_size) for C in self.Cs]  
+                x_train_list = [x_train for _ in range(len(self.Cs))]
+                y_train_list = [y_train for _ in range(len(self.Cs))]
+                x_test_list  = [x_test for _ in range(len(self.Cs))]
+                y_test_list  = [y_test for _ in range(len(self.Cs))]
+                feature_names_list  = [self.feature_names for _ in range(len(self.Cs))]
 
-            errors_list = pool.starmap(rulefitMutitasking, zip(rulefits, x_train_list, y_train_list, x_test_list, y_test_list, feature_names_list))
-            self.error[i] = errors_list
-            # for each in rulefits:
-            #     each.fit(x_train, y_train, feature_names=self.feature_names)
-            #     y_pred = each.predict_proba(x_test)
-            #     test_logloss = log_loss(y_test, y_pred, eps=1e-15, normalize=True, sample_weight=None, labels=[1,0])
-            #     self.error[i].append(test_logloss)
-            self.rank.append([sorted(self.error[i]).index(l) for l in self.error[i]])
-            i += 1
-        if self.rank_option =='median':
-            self.rank = np.median(np.array(self.rank), axis=0)
-        else:
-            self.rank = np.mean(np.array(self.rank), axis=0)
-        lst = list(self.rank)
-        indx = lst.index(min(lst))
+                errors_list = pool.starmap(rulefitMutitasking, zip(rulefits, x_train_list, y_train_list, x_test_list, y_test_list, feature_names_list))
+                self.error[i] = errors_list
+                # for each in rulefits:
+                #     each.fit(x_train, y_train, feature_names=self.feature_names)
+                #     y_pred = each.predict_proba(x_test)
+                #     test_logloss = log_loss(y_test, y_pred, eps=1e-15, normalize=True, sample_weight=None, labels=[1,0])
+                #     self.error[i].append(test_logloss)
+                self.rank.append([sorted(self.error[i]).index(l) for l in self.error[i]])
+                i += 1
+            if self.rank_option =='median':
+                self.rank = np.median(np.array(self.rank), axis=0)
+            else:
+                self.rank = np.mean(np.array(self.rank), axis=0)
+            lst = list(self.rank)
+            indx = lst.index(min(lst))
+        # Refit outside the pool: this is the longest single step and needs no workers.
         self.model = RuleFit(tree_generator=deepcopy(self.tree_generator), rfmode='classify', model_type='rl', Cs=[self.Cs[indx]], random_state=self.random_state, exp_rand_tree_size=self.exp_rand_tree_size)
         self.model.fit(x, y, feature_names=self.feature_names)
-        pool.close()
         return self
 
     def predict_proba(self, x):
