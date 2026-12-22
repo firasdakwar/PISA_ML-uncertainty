@@ -328,7 +328,8 @@ class ActiveLearningExperiment:
     NOTE: assumes model to be probabilistic classifier chain,
     """
 
-    def __init__(self, est, x_train, x_test, y_train, y_test, k, evaluators=[error], verbose=1):
+    def __init__(self, est, x_train, x_test, y_train, y_test, k, evaluators=[error], verbose=1,
+                 strategy='max_entropy', random_state=None, evaluate_train=True):
         self.estimator = est
         self.fits = []
         self.x_train = [x_train]
@@ -338,7 +339,28 @@ class ActiveLearningExperiment:
         self.k = k # how many points to request
         self.evaluators = [e if isinstance(e, Evaluator) else SklearnScoreEvaluator(e) for e in evaluators]
         self.verbose = verbose
+        self.strategy = strategy
+        self.random_state = random_state
+        # Scoring the ~570-point training set each round dominates runtime and is not
+        # used by the learning curves; skip it when only full_test_* metrics are wanted.
+        self.evaluate_train = evaluate_train
+        self._rng = np.random.RandomState(random_state)
+        self.acquired_ = []
         self.results_ = None
+
+    def _acquire(self):
+        """Index (into the current test pool) of the next point to add to training.
+
+        'max_entropy' is the strategy of Lu et al. (2023): the point whose predicted
+        joint phase distribution has highest entropy. 'random' is the control needed
+        to show that *choosing* points helps, not merely adding them.
+        """
+        if self.strategy == 'random':
+            return self._rng.randint(len(self.x_test[-1]))
+        if self.strategy == 'max_entropy':
+            H = entropy(self.fits[-1].predict_full_proba(self.x_test[-1]), axis=1)
+            return int(np.argmax(H))
+        raise ValueError(f'unknown acquisition strategy: {self.strategy}')
 
     def _augment_train(self, i):
         self.x_train.append(pd.concat((self.x_train[-1], self.x_test[-1].iloc[i:i+1])))
@@ -354,7 +376,7 @@ class ActiveLearningExperiment:
     def _evaluate(self):
         result = {'round': len(self.fits)-1}
         for e in self.evaluators:
-            if e.applicable_to_train():
+            if e.applicable_to_train() and self.evaluate_train:
                 train_e = e(self.fits[-1], self.x_train[-1], self.y_train[-1])
                 result[f'train_{e}'] = train_e
             if e.applicable_to_test():
@@ -367,7 +389,7 @@ class ActiveLearningExperiment:
     def run(self):
         res_cols = ['round']
         for e in self.evaluators:
-            if e.applicable_to_train(): res_cols.append(f'train_{e}')
+            if e.applicable_to_train() and self.evaluate_train: res_cols.append(f'train_{e}')
             if e.applicable_to_test(): res_cols.append(f'test_{e}')
         self.results_ = DataFrame(columns=res_cols)
         self.fitted_ = {}
@@ -377,13 +399,13 @@ class ActiveLearningExperiment:
         self._fit()
         self._evaluate()
         while len(self.fits)<self.k+1:
-            H = entropy(self.fits[-1].predict_full_proba(self.x_test[-1]), axis=1)
-            max_entropy_idx = np.argmax(H)
+            idx = self._acquire()
+            self.acquired_.append(self.x_test[-1].index[idx])
             if self.verbose == 1:
                 print('.', end='')
             elif self.verbose > 1:
-                print('acquiring point', max_entropy_idx, self.x_test[-1].iloc[max_entropy_idx]['conc'], self.x_test[-1].iloc[max_entropy_idx]['dp_core'])
-            self._augment_train(max_entropy_idx)
+                print('acquiring point', idx, self.x_test[-1].iloc[idx]['conc'], self.x_test[-1].iloc[idx]['dp_core'])
+            self._augment_train(idx)
             self._fit()
             self._evaluate()
             
