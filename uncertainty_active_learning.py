@@ -12,6 +12,10 @@ Two error measures, because one alone can mislead:
     python uncertainty_active_learning.py analyse --leaf 5
 
 Finished runs are kept in output/uq_al_leaf<L>/ and skipped on restart.
+
+--no-resample trains every member on all the data, so each one sees every acquired
+point. Members then differ only through the forests' own randomness (each tree still
+bootstraps). Outputs get the suffix _noresample.
 """
 import argparse
 import os
@@ -37,12 +41,13 @@ CASES = {
 STRATEGIES = ['random', 'total', 'epistemic']
 
 
-def out_dir(leaf):
-    return os.path.join(OUTPUTPATH, f'uq_al_leaf{leaf}')
+def out_dir(tag):
+    """tag: leaf size, with the suffix _noresample if members share the same data."""
+    return os.path.join(OUTPUTPATH, f'uq_al_leaf{tag}')
 
 
 def run_one(task):
-    case, strategy, seed, leaf, members, trees, budget = task
+    case, strategy, seed, leaf, members, trees, budget, resample, tag = task
     t0 = time.time()
     x, y = X.values.astype(float), Y.values
     target = np.where(CASES[case])[0]
@@ -51,7 +56,7 @@ def run_one(task):
     rounds = min(budget or len(target) - 1, len(target) - 1)
     rows = []
     for m in range(rounds + 1):
-        ens = ChainEnsemble(members, trees, leaf, seed).fit(x[train], y[train])
+        ens = ChainEnsemble(members, trees, leaf, seed, bootstrap=resample).fit(x[train], y[train])
         q = ens.member_probs(x[target])
         rf = ChainEnsemble(1, 200, 1, seed, bootstrap=False).fit(x[train], y[train])
         held = np.isin(target, pool)
@@ -75,19 +80,19 @@ def run_one(task):
             train.append(pick)
         rows.append(row)
     df = pd.DataFrame(rows)
-    path = os.path.join(out_dir(leaf), f'{case}__{strategy}__{seed}.csv')
+    path = os.path.join(out_dir(tag), f'{case}__{strategy}__{seed}.csv')
     df.to_csv(path + '.tmp', index=False)
     os.replace(path + '.tmp', path)
     return case, strategy, seed, time.time() - t0
 
 
 def run(a):
-    os.makedirs(out_dir(a.leaf), exist_ok=True)
-    tasks = [(c, s, seed, a.leaf, a.members, a.trees, a.budget)
+    os.makedirs(out_dir(a.tag), exist_ok=True)
+    tasks = [(c, s, seed, a.leaf, a.members, a.trees, a.budget, a.resample, a.tag)
              for seed in range(1000, 1000 + a.seeds)
              for c in ['HPMA_GMA', 'MEMA_GMA', 'HPMA_CysMA'] for s in STRATEGIES]
     tasks = [t for t in tasks if not os.path.exists(
-        os.path.join(out_dir(a.leaf), f'{t[0]}__{t[1]}__{t[2]}.csv'))]
+        os.path.join(out_dir(a.tag), f'{t[0]}__{t[1]}__{t[2]}.csv'))]
     print(len(tasks), 'runs to do', flush=True)
     t0 = time.time()
     with ProcessPoolExecutor(a.jobs) as pool:
@@ -100,7 +105,7 @@ def analyse(a):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    d = out_dir(a.leaf)
+    d = out_dir(a.tag)
     df = pd.concat([pd.read_csv(os.path.join(d, f)) for f in sorted(os.listdir(d)) if f.endswith('.csv')])
     metrics = ['ens_full_error', 'ens_holdout_error', 'ens_full_logloss', 'ens_holdout_logloss',
                'rf_full_error', 'rf_holdout_error']
@@ -108,7 +113,7 @@ def analyse(a):
     area = df.groupby(keys)[metrics].mean()
     to5 = df[df.ens_full_error <= 0.05].groupby(keys)['round'].min().rename('rounds_to_5pct')
     summ = area.join(to5).reset_index()
-    summ.to_csv(os.path.join(OUTPUTPATH, f'uq_al_leaf{a.leaf}_summary.csv'), index=False)
+    summ.to_csv(os.path.join(OUTPUTPATH, f'uq_al_leaf{a.tag}_summary.csv'), index=False)
     print('seeds per cell:', summ.groupby(['case', 'strategy']).size().unique())
     print('\n=== mean over the learning curve (lower is better) ===')
     print(summ.groupby(['case', 'strategy'])[metrics].mean().round(4).to_string())
@@ -127,7 +132,7 @@ def analyse(a):
                                  p_t=1.0 if same else ttest_rel(w[s].loc[case], w[b].loc[case])[1],
                                  p_wilcoxon=1.0 if same else wilcoxon(diff)[1]))
     cmp_ = pd.DataFrame(rows)
-    cmp_.to_csv(os.path.join(OUTPUTPATH, f'uq_al_leaf{a.leaf}_comparisons.csv'), index=False)
+    cmp_.to_csv(os.path.join(OUTPUTPATH, f'uq_al_leaf{a.tag}_comparisons.csv'), index=False)
     print('\n=== paired on seed; negative diff favours the first strategy ===')
     print(cmp_.round(4).to_string(index=False))
 
@@ -147,7 +152,7 @@ def analyse(a):
     ax[0, 0].legend(frameon=False)
     fig.tight_layout()
     os.makedirs(os.path.join(OUTPUTPATH, 'figures'), exist_ok=True)
-    fig.savefig(os.path.join(OUTPUTPATH, 'figures', f'uq_al_leaf{a.leaf}.png'), dpi=160)
+    fig.savefig(os.path.join(OUTPUTPATH, 'figures', f'uq_al_leaf{a.tag}.png'), dpi=160)
 
 
 if __name__ == '__main__':
@@ -159,5 +164,7 @@ if __name__ == '__main__':
     ap.add_argument('--members', type=int, default=50)
     ap.add_argument('--trees', type=int, default=25)
     ap.add_argument('--budget', type=int, default=None)
+    ap.add_argument('--no-resample', dest='resample', action='store_false')
     a = ap.parse_args()
+    a.tag = f'{a.leaf}' if a.resample else f'{a.leaf}_noresample'
     run(a) if a.cmd == 'run' else analyse(a)

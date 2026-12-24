@@ -1,0 +1,61 @@
+error,comparison,case,diff,seeds_lower,p
+ens,epistemic: not resampled - resampled,HPMA_CysMA,0.01921487603305786,4,0.130859375
+ens,gap to total: change,HPMA_CysMA,0.03181818181818183,4,0.083984375
+ens,not resampled: epistemic - total,HPMA_CysMA,0.06838842975206609,0,0.001953125
+ens,not resampled: epistemic - random,HPMA_CysMA,-0.020867768595041303,7,0.4921875
+ens,not resampled: total - random,HPMA_CysMA,-0.0892561983471074,9,0.00390625
+ens,epistemic: not resampled - resampled,MEMA_GMA,-0.03195266272189349,8,0.037109375
+ens,gap to total: change,MEMA_GMA,-0.005177514792899412,5,0.76953125
+ens,not resampled: epistemic - total,MEMA_GMA,0.0838757396449704,1,0.00390625
+ens,not resampled: epistemic - random,MEMA_GMA,0.047041420118343204,3,0.048828125
+ens,not resampled: total - random,MEMA_GMA,-0.036834319526627204,7,0.064453125
+ens,epistemic: not resampled - resampled,HPMA_GMA,-0.06317148760330579,10,0.001953125
+ens,gap to total: change,HPMA_GMA,-0.057541322314049605,10,0.001953125
+ens,not resampled: epistemic - total,HPMA_GMA,0.031921487603305765,1,0.009765625
+ens,not resampled: epistemic - random,HPMA_GMA,-0.021229338842975193,8,0.10546875
+ens,not resampled: total - random,HPMA_GMA,-0.053150826446280955,9,0.00390625
+ens_holdout,epistemic: not resampled - resampled,HPMA_CysMA,0.010316665306110851,6,1.0
+ens_holdout,gap to total: change,HPMA_CysMA,0.030580842582847934,4,0.232421875
+ens_holdout,not resampled: epistemic - total,HPMA_CysMA,0.10905153410166779,0,0.001953125
+ens_holdout,not resampled: epistemic - random,HPMA_CysMA,-0.05688411053014909,7,0.4921875
+ens_holdout,not resampled: total - random,HPMA_CysMA,-0.1659356446318169,8,0.009765625
+ens_holdout,epistemic: not resampled - resampled,MEMA_GMA,-0.06956813003740067,7,0.083984375
+ens_holdout,gap to total: change,MEMA_GMA,-0.029231413324236934,7,0.556640625
+ens_holdout,not resampled: epistemic - total,MEMA_GMA,0.132390212338246,1,0.00390625
+ens_holdout,not resampled: epistemic - random,MEMA_GMA,0.10861773434396313,2,0.037109375
+ens_holdout,not resampled: total - random,MEMA_GMA,-0.023772477994282868,7,0.431640625
+ens_holdout,epistemic: not resampled - resampled,HPMA_GMA,-0.190866076940645,10,0.001953125
+ens_holdout,gap to total: change,HPMA_GMA,-0.17290962448693753,10,0.001953125
+ens_holdout,not resampled: epistemic - total,HPMA_GMA,0.04411661194185536,2,0.02734375
+ens_holdout,not resampled: epistemic - random,HPMA_GMA,-0.06889323493678197,7,0.083984375
+ens_holdout,not resampled: total - random,HPMA_GMA,-0.11300984687863733,10,0.001953125
+rf,epistemic: not resampled - resampled,HPMA_CysMA,-0.042561983471074386,10,0.001953125
+rf,gap to total: change,HPMA_CysMA,-0.03553719008264464,9,0.009765625
+rf,not resampled: epistemic - total,HPMA_CysMA,0.004958677685950388,4,0.625
+rf,not resampled: epistemic - random,HPMA_CysMA,-0.025826446280991726,7,0.16015625
+rf,not resampled: total - random,HPMA_CysMA,-0.030785123966942114,7,0.048828125
+rf,epistemic: not resampled - resampled,MEMA_GMA,-0.06523668639053254,9,0.009765625
+rf,gap to total: change,MEMA_GMA,-0.044822485207100596,8,0.048828125
+rf,not resampled: epistemic - total,MEMA_GMA,0.03609467455621303,2,0.01953125
+rf,not resampled: epistemic - random,MEMA_GMA,0.027958579881656787,3,0.275390625
+rf,not resampled: total - random,MEMA_GMA,-0.008136094674556232,5,0.921875
+rf,epistemic: not resampled - resampled,HPMA_GMA,-0.055526859504132206,9,0.005859375
+rf,gap to total: change,HPMA_GMA,-0.05397727272727269,10,0.001953125
+rf,not resampled: epistemic - total,HPMA_GMA,0.016942148760330605,3,0.048828125
+rf,not resampled: epistemic - random,HPMA_GMA,-0.027324380165289243,9,0.02734375
+rf,not resampled: total - random,HPMA_GMA,-0.04426652892561985,10,0.001953125
+rf_holdout,epistemic: not resampled - resampled,HPMA_CysMA,-0.0659491882738083,9,0.00390625
+rf_holdout,gap to total: change,HPMA_CysMA,-0.05234998444733176,9,0.01953125
+rf_holdout,not resampled: epistemic - total,HPMA_CysMA,0.02679243570092854,2,0.10546875
+rf_holdout,not resampled: epistemic - random,HPMA_CysMA,-0.0671499863343024,7,0.130859375
+rf_holdout,not resampled: total - random,HPMA_CysMA,-0.09394242203523094,9,0.01953125
+rf_holdout,epistemic: not resampled - resampled,MEMA_GMA,-0.09466315525044314,7,0.037109375
+rf_holdout,gap to total: change,MEMA_GMA,-0.06127745955612969,6,0.16015625
+rf_holdout,not resampled: epistemic - total,MEMA_GMA,0.07421882135211914,2,0.01953125
+rf_holdout,not resampled: epistemic - random,MEMA_GMA,0.06593664710041021,5,0.232421875
+rf_holdout,not resampled: total - random,MEMA_GMA,-0.008282174251708938,6,0.921875
+rf_holdout,epistemic: not resampled - resampled,HPMA_GMA,-0.15814872184847534,10,0.001953125
+rf_holdout,gap to total: change,HPMA_GMA,-0.14600520258846728,10,0.001953125
+rf_holdout,not resampled: epistemic - total,HPMA_GMA,0.016904574044215137,4,0.275390625
+rf_holdout,not resampled: epistemic - random,HPMA_GMA,-0.078384552843178,9,0.005859375
+rf_holdout,not resampled: total - random,HPMA_GMA,-0.09528912688739313,10,0.001953125
