@@ -15,7 +15,7 @@ Finished runs are kept in output/uq_al_leaf<L>/ and skipped on restart.
 
 --no-resample trains every member on all the data, so each one sees every acquired
 point. Members then differ only through the forests' own randomness (each tree still
-bootstraps). Outputs get the suffix _noresample.
+bootstraps). Outputs get the suffix _noresample. --trees T other than 25 adds _treesT.
 """
 import argparse
 import os
@@ -166,5 +166,5 @@ if __name__ == '__main__':
     ap.add_argument('--budget', type=int, default=None)
     ap.add_argument('--no-resample', dest='resample', action='store_false')
     a = ap.parse_args()
-    a.tag = f'{a.leaf}' if a.resample else f'{a.leaf}_noresample'
+    a.tag = f'{a.leaf}' + ('' if a.trees == 25 else f'_trees{a.trees}') + ('' if a.resample else '_noresample')
     run(a) if a.cmd == 'run' else analyse(a)
