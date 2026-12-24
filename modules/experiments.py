@@ -329,7 +329,8 @@ class ActiveLearningExperiment:
     """
 
     def __init__(self, est, x_train, x_test, y_train, y_test, k, evaluators=[error], verbose=1,
-                 strategy='max_entropy', random_state=None, evaluate_train=True):
+                 strategy='max_entropy', random_state=None, evaluate_train=True,
+                 n_ensemble=1, ensemble_factory=None, ensemble_bootstrap=True):
         self.estimator = est
         self.fits = []
         self.x_train = [x_train]
@@ -345,7 +346,17 @@ class ActiveLearningExperiment:
         # used by the learning curves; skip it when only full_test_* metrics are wanted.
         self.evaluate_train = evaluate_train
         self._rng = np.random.RandomState(random_state)
+        # Ensemble used only to score candidates; the evaluated model stays a single
+        # fit, so learning curves remain comparable with the single-model strategies.
+        self.n_ensemble = n_ensemble
+        self.ensemble_factory = ensemble_factory
+        # Members that differ only by random_state barely disagree -- a 200-tree
+        # forest is stable -- so the epistemic term comes out ~0.01 against an
+        # aleatoric term of ~1.4 and carries no usable ranking signal. Resampling
+        # the training set is what makes disagreement reflect data scarcity.
+        self.ensemble_bootstrap = ensemble_bootstrap
         self.acquired_ = []
+        self.acquisition_log_ = []
         self.results_ = None
 
     def _acquire(self):
@@ -359,8 +370,68 @@ class ActiveLearningExperiment:
             return self._rng.randint(len(self.x_test[-1]))
         if self.strategy == 'max_entropy':
             H = entropy(self.fits[-1].predict_full_proba(self.x_test[-1]), axis=1)
+            self._log_acquisition(total=H, epistemic=None, aleatoric=None, idx=int(np.argmax(H)))
             return int(np.argmax(H))
+        if self.strategy in ('bald', 'max_aleatoric', 'ensemble_entropy'):
+            total, epistemic, aleatoric = self._decompose_uncertainty()
+            # ensemble_entropy is the control that separates "ensembling helped"
+            # from "splitting the uncertainty helped": same ensemble, but ranked by
+            # total entropy exactly as the paper's strategy does with one model.
+            score = {'bald': epistemic, 'max_aleatoric': aleatoric,
+                     'ensemble_entropy': total}[self.strategy]
+            idx = int(np.argmax(score))
+            self._log_acquisition(total=total, epistemic=epistemic, aleatoric=aleatoric, idx=idx)
+            return idx
         raise ValueError(f'unknown acquisition strategy: {self.strategy}')
+
+    def _decompose_uncertainty(self):
+        """Split predictive uncertainty into epistemic and aleatoric parts.
+
+        With an ensemble of M models giving joint phase distributions p_m,
+
+            total     = H(mean_m p_m)        -- what max-entropy acquisition uses
+            aleatoric = mean_m H(p_m)        -- ambiguity each model already accepts
+            epistemic = total - aleatoric    -- mutual information (BALD); disagreement
+                                                between models, i.e. what data can fix
+
+        Max entropy ranks by `total`, so it cannot distinguish a point the models
+        disagree about (worth an experiment) from one they agree is ambiguous
+        (an experiment there teaches nothing).
+        """
+        x_tr, y_tr = self.x_train[-1], self.y_train[-1]
+        if self.ensemble_bootstrap:
+            probs = []
+            members = range(self.n_ensemble)
+        else:
+            # Member 0 is the evaluated model itself; only M-1 extra fits needed.
+            probs = [self.fits[-1].predict_full_proba(self.x_test[-1])]
+            members = range(1, self.n_ensemble)
+        for m in members:
+            est = self.ensemble_factory(m)
+            if self.ensemble_bootstrap:
+                n = len(x_tr)
+                rs = np.random.RandomState(
+                    (0 if self.random_state is None else self.random_state)
+                    + 7919 * m + 104729 * len(self.fits))
+                idx = rs.randint(0, n, n)
+                est.fit(x_tr.iloc[idx], y_tr.iloc[idx])
+            else:
+                est.fit(x_tr, y_tr)
+            probs.append(est.predict_full_proba(self.x_test[-1]))
+        probs = np.stack(probs)                      # (M, n_pool, 2**r)
+        total = entropy(probs.mean(axis=0), axis=1)
+        aleatoric = entropy(probs, axis=2).mean(axis=0)
+        return total, total - aleatoric, aleatoric
+
+    def _log_acquisition(self, total, epistemic, aleatoric, idx):
+        rec = {'round': len(self.fits), 'pool_size': len(self.x_test[-1]),
+               'chosen_total': float(total[idx]), 'mean_total': float(np.mean(total))}
+        if epistemic is not None:
+            rec.update(chosen_epistemic=float(epistemic[idx]),
+                       chosen_aleatoric=float(aleatoric[idx]),
+                       mean_epistemic=float(np.mean(epistemic)),
+                       mean_aleatoric=float(np.mean(aleatoric)))
+        self.acquisition_log_.append(rec)
 
     def _augment_train(self, i):
         self.x_train.append(pd.concat((self.x_train[-1], self.x_test[-1].iloc[i:i+1])))
