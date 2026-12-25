@@ -173,6 +173,7 @@ def analyse(args):
                 print(f'{regime:14s}{model:11s}{s:10s} [{lo:+.3f}, {hi:+.3f}]')
 
     fig, ax = plt.subplots(2, 2, figsize=(10, 8.4))
+    names = {'paper_RF': 'single random forest chain'}
     show = [m for m in ['ens_leaf1', f'ens_leaf{args.leaf}', 'paper_RF'] if m in models]
     for j, regime in enumerate(REGIMES):
         for m, c in zip(show, ['#0072B2', '#D55E00', '#555555']):
@@ -180,7 +181,8 @@ def analyse(args):
             b = np.minimum((g.conf * 10).astype(int), 9)
             t = g.assign(b=b, ok=1 - g.error).groupby('b').agg(conf=('conf', 'mean'), ok=('ok', 'mean'), n=('ok', 'size'))
             t = t[t.n >= 5]
-            ax[0, j].plot(t.conf, t.ok, 'o-', color=c, label=m)
+            ax[0, j].plot(t.conf, t.ok, 'o-', color=c,
+                          label=names.get(m, f"ensemble, leaf size {m.replace('ens_leaf', '')}"))
         ax[0, j].plot([0, 1], [0, 1], 'k--', lw=1)
         ax[0, j].set(title=f'Calibration, {regime}', xlabel='confidence in predicted phase',
                      ylabel='observed accuracy', xlim=(0, 1), ylim=(0, 1))
@@ -191,11 +193,11 @@ def analyse(args):
             keep = rej <= 0.9
             ax[1, j].plot(100 * rej[keep], cv[keep], color=c, label=s)
         ax[1, j].axhline(g.error.mean(), color='#888888', ls=':', label='random rejection')
-        ax[1, j].set(title=f'Rejection, {regime} (leaf {args.leaf})',
+        ax[1, j].set(title=f'Rejection, {regime}',
                      xlabel='% most uncertain rejected', ylabel='phase error of the rest', ylim=(0, None))
     ax[0, 0].legend(frameon=False); ax[1, 0].legend(frameon=False)
     fig.tight_layout()
-    fig.savefig(os.path.join(FIGS, 'uq_reliability.png'), dpi=160)
+    fig.savefig(os.path.join(FIGS, f'uq_reliability_leaf{args.leaf}.png'), dpi=200)
 
 
 if __name__ == '__main__':
