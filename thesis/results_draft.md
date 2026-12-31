@@ -1,6 +1,6 @@
 # Results
 
-Unless stated otherwise, the uncertainty results use an ensemble of 50 classifier chains with a minimum leaf size of 2. Each chain is trained on its own bootstrap resample of the data. Every link in a chain is a random forest, and the number of trees per forest is 25 in Sections 1 to 3 and varied in Section 4. Phase error is the share of points for which the predicted combination of phases is not exactly right. Uncertainty is given in bits. All p-values come from two-sided Wilcoxon signed-rank tests and are not corrected for multiple comparisons.
+Unless stated otherwise, the uncertainty results use an ensemble of 50 classifier chains with a minimum leaf size of 2. Each chain is trained on its own bootstrap resample of the data. Every link in a chain is a random forest, and the number of trees per forest is 25 unless stated otherwise; it is varied in Sections 4, 6 and 8. Phase error is the share of points for which the predicted combination of phases is not exactly right. Uncertainty is given in bits. All p-values come from two-sided Wilcoxon signed-rank tests and are not corrected for multiple comparisons.
 
 ## 1. Reproduction of the baseline models
 
@@ -85,9 +85,47 @@ When all members were trained on the full data, the clustering disappeared and t
 | MEMA/GMA | 0.293 | 0.257 | 0.341 | 0.004 |
 | HPMA/GMA | 0.270 | 0.217 | 0.248 | 0.010 |
 
-## 6. Total uncertainty is the more dependable choice
+## 6. Epistemic selection has no advantage when some results are wrong
 
-Total uncertainty was not significantly worse than random selection in any case or design tested, and it was less affected by the ensemble design. Between 1 and 25 trees per forest, its error changed by 0.013 to 0.029, compared with 0.019 to 0.079 for epistemic uncertainty.
+Epistemic selection should be most useful when some experiments give unreliable results, because it is meant to ignore uncertainty that further experiments cannot remove. This was tested by simulating laboratory errors. In each run, a connected third of the target phase diagram, placed at random, was made unreliable. Each experiment chosen there had a 50% chance of returning a wrong phase, so about 17% of recipes were expected to be wrong overall. The models were trained on the returned phases and scored against the true ones. The criterion for an advantage was fixed before the runs: a lower ensemble error than total selection, with p < 0.05, in at least two of the three cases.
+
+Epistemic selection did not meet this criterion with any number of trees (Table 4). With one tree per forest it did not differ significantly from total selection (p ≥ 0.06). It was significantly worse in two cases with 5 trees and in all three cases with 25 trees. The gap between the two methods did not change significantly from the error-free runs in any of the nine comparisons (p ≥ 0.13). Total selection still outperformed random selection in all nine (p ≤ 0.02).
+
+**Table 4.** Phase error against the true phases, averaged over the active learning curve, when some experiments return a wrong phase (mean of 20 seeds for 1 and 5 trees and 10 seeds for 25 trees; lower is better). The final column gives the p-value for epistemic compared with total selection.
+
+| Case | Trees per forest | Random | Total | Epistemic | p |
+|---|---|---|---|---|---|
+| HPMA/CysMA | 1 | 0.389 | 0.311 | 0.298 | 0.08 |
+| | 5 | 0.382 | 0.296 | 0.314 | 0.02 |
+| | 25 | 0.389 | 0.322 | 0.345 | 0.04 |
+| MEMA/GMA | 1 | 0.385 | 0.342 | 0.355 | 0.06 |
+| | 5 | 0.370 | 0.334 | 0.349 | 0.20 |
+| | 25 | 0.346 | 0.312 | 0.427 | 0.002 |
+| HPMA/GMA | 1 | 0.409 | 0.350 | 0.345 | 0.22 |
+| | 5 | 0.396 | 0.321 | 0.351 | < 0.001 |
+| | 25 | 0.390 | 0.296 | 0.367 | 0.004 |
+
+To see how the errors affected uncertainty, two ensembles were trained on the same recipes, one with the true phases and one with the returned phases. In the unreliable region, 55% to 90% of the added uncertainty was aleatoric. Epistemic uncertainty also rose there, significantly in eight of the nine comparisons (p ≤ 0.04). Epistemic selection consequently did not reliably avoid the region. During the first third of each run, it chose significantly fewer experiments there than total selection in only one of the nine comparisons (HPMA/GMA with one tree, 39% compared with 45%, p = 0.03).
+
+## 7. The ensemble did not improve on the original model
+
+The ensemble was built to separate the two types of uncertainty, not to increase accuracy, and it did not outperform the original random forest chain on any measure in Table 5.
+
+**Table 5.** The original random forest chain compared with the 50-chain ensemble (25 trees per forest), in the same evaluation. Lower is better for every measure.
+
+| Measure | Original, interpolation | Ensemble, interpolation | Original, extrapolation | Ensemble, extrapolation |
+|---|---|---|---|---|
+| Phase error | 0.204 | 0.228 | 0.262 | 0.266 |
+| Expected calibration error | 0.069 | 0.145 | 0.111 | 0.121 |
+| Area under the rejection curve (total uncertainty) | 0.083 | 0.099 | 0.204 | 0.209 |
+
+The original active learning method, in which a single random forest chain chooses experiments by its own total uncertainty, was also not improved upon. Its phase error averaged over the learning curve was 0.164 for HPMA/CysMA, 0.197 for MEMA/GMA and 0.201 for HPMA/GMA. The corresponding errors for the ensemble with total selection were 0.232, 0.283 and 0.222 (p = 0.002, 0.002 and 0.049). The original method outperformed random selection for HPMA/CysMA (0.213, p = 0.01) and HPMA/GMA (0.242, p = 0.04), but not detectably for MEMA/GMA (0.209, p = 0.77).
+
+Part of this difference comes from the model being scored. When the original random forest was instead trained on the experiments chosen by the ensemble's total uncertainty, its error was 0.189, 0.225 and 0.202. This was still higher than with its own choices for HPMA/CysMA (p = 0.002) and MEMA/GMA (p = 0.004), but not for HPMA/GMA (p = 0.77).
+
+## 8. Total uncertainty is the more dependable choice
+
+Total uncertainty was not significantly worse than random selection in any case or design tested, with or without simulated errors, and it was less affected by the ensemble design. Between 1 and 25 trees per forest, its error in the error-free runs changed by 0.013 to 0.029, compared with 0.019 to 0.079 for epistemic uncertainty.
 
 The best epistemic design also did not improve on total uncertainty. Compared with total selection using 25 trees, epistemic selection using one tree had a higher ensemble error for HPMA/CysMA (0.250 compared with 0.232, p = 0.004) and HPMA/GMA (0.242 compared with 0.222, p = 0.02). For MEMA/GMA the difference was not significant (0.293 compared with 0.283, p = 0.23). When the paper's random forest was trained on the chosen experiments, the two approaches did not differ significantly in any case (p ≥ 0.13).
 
