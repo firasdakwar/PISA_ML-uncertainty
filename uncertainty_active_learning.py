@@ -16,6 +16,12 @@ Finished runs are kept in output/uq_al_leaf<L>/ and skipped on restart.
 --no-resample trains every member on all the data, so each one sees every acquired
 point. Members then differ only through the forests' own randomness (each tree still
 bootstraps). Outputs get the suffix _noresample. --trees T other than 25 adds _treesT.
+
+--noise P simulates wrong lab results. In one connected third of each target diagram,
+placed at random per seed, an acquired experiment returns a wrong phase with
+probability P; elsewhere it is always right (so P = 0.5 makes about 17% of recipes
+wrong). Models train on the returned phase and are scored against the true one. All
+strategies face the same errors for a given seed. Outputs get the suffix _noise<100P>.
 """
 import argparse
 import os
@@ -46,19 +52,40 @@ def out_dir(tag):
     return os.path.join(OUTPUTPATH, f'uq_al_leaf{tag}')
 
 
+def corrupt(target, seed, p):
+    """Simulated lab results: (returned labels, in noisy region, wrong) for the target."""
+    rng = np.random.RandomState([seed, 77])
+    truth = Y.values[target]
+    z = np.log(X[['conc', 'dp_core']].values[target].astype(float))
+    z = (z - z.mean(0)) / z.std(0)
+    dist = np.linalg.norm(z - z[rng.randint(len(target))], axis=1)
+    region = np.zeros(len(target), bool)
+    region[np.argsort(dist, kind='stable')[:round(len(target) / 3)]] = True
+    wrong = region & (rng.rand(len(target)) < p)
+    phases = np.unique(truth, axis=0)       # wrong results are other phases of this diagram
+    returned = truth.copy()
+    for i in np.where(wrong)[0]:
+        other = phases[(phases != truth[i]).any(axis=1)]
+        returned[i] = other[rng.randint(len(other))]
+    return returned, region, wrong
+
+
 def run_one(task):
-    case, strategy, seed, leaf, members, trees, budget, resample, tag = task
+    case, strategy, seed, leaf, members, trees, budget, resample, tag, noise = task
     t0 = time.time()
     x, y = X.values.astype(float), Y.values
     target = np.where(CASES[case])[0]
+    seen = y.copy()                         # labels as the simulated lab returns them
+    if noise:
+        seen[target], region, wrong = corrupt(target, seed, noise)
     train, pool = list(np.where(~CASES[case])[0]), list(target)
     rng = np.random.RandomState(seed)
     rounds = min(budget or len(target) - 1, len(target) - 1)
     rows = []
     for m in range(rounds + 1):
-        ens = ChainEnsemble(members, trees, leaf, seed, bootstrap=resample).fit(x[train], y[train])
+        ens = ChainEnsemble(members, trees, leaf, seed, bootstrap=resample).fit(x[train], seen[train])
         q = ens.member_probs(x[target])
-        rf = ChainEnsemble(1, 200, 1, seed, bootstrap=False).fit(x[train], y[train])
+        rf = ChainEnsemble(1, 200, 1, seed, bootstrap=False).fit(x[train], seen[train])
         held = np.isin(target, pool)
         row = dict(case=case, strategy=strategy, seed=seed, round=m)
         for name, p in [('ens', q.mean(axis=0)), ('rf', rf.predict_full_proba(x[target]))]:
@@ -69,6 +96,10 @@ def run_one(task):
         total, alea, epi = decompose(q)
         row.update(mean_total=total[held].mean(), mean_aleatoric=alea[held].mean(),
                    mean_epistemic=epi[held].mean())
+        if noise:
+            for part, v in [('total', total), ('aleatoric', alea), ('epistemic', epi)]:
+                row[f'noisy_{part}'] = v[held & region].mean() if (held & region).any() else np.nan
+                row[f'clean_{part}'] = v[held & ~region].mean() if (held & ~region).any() else np.nan
         if m < rounds:
             if strategy == 'random':
                 pick = pool[rng.randint(len(pool))]
@@ -76,6 +107,9 @@ def run_one(task):
                 score = total if strategy == 'total' else epi
                 pick = target[held][int(np.argmax(score[held]))]
             row['acquired'] = pick
+            if noise:
+                at = int(np.where(target == pick)[0][0])
+                row.update(in_region=region[at], wrong=wrong[at])
             pool.remove(pick)
             train.append(pick)
         rows.append(row)
@@ -88,7 +122,7 @@ def run_one(task):
 
 def run(a):
     os.makedirs(out_dir(a.tag), exist_ok=True)
-    tasks = [(c, s, seed, a.leaf, a.members, a.trees, a.budget, a.resample, a.tag)
+    tasks = [(c, s, seed, a.leaf, a.members, a.trees, a.budget, a.resample, a.tag, a.noise)
              for seed in range(1000, 1000 + a.seeds)
              for c in ['HPMA_GMA', 'MEMA_GMA', 'HPMA_CysMA'] for s in STRATEGIES]
     tasks = [t for t in tasks if not os.path.exists(
@@ -165,6 +199,8 @@ if __name__ == '__main__':
     ap.add_argument('--trees', type=int, default=25)
     ap.add_argument('--budget', type=int, default=None)
     ap.add_argument('--no-resample', dest='resample', action='store_false')
+    ap.add_argument('--noise', type=float, default=0.0)
     a = ap.parse_args()
     a.tag = f'{a.leaf}' + ('' if a.trees == 25 else f'_trees{a.trees}') + ('' if a.resample else '_noresample')
+    a.tag += f'_noise{round(100 * a.noise)}' if a.noise else ''
     run(a) if a.cmd == 'run' else analyse(a)
